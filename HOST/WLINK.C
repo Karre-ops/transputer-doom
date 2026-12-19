@@ -60,6 +60,13 @@ PUBLIC int CloseLink(LINK LinkId)
     return TRUE;
 }
 
+/*
+ *  Buendelung: Der Link-Adapter der B004 muss mindestens alle 4 Bytes
+ *  abgefragt werden. Mit LINKTEST auf einer B004 (T414, C003 im C002-Modus,
+ *  PC10-III mit 9,54 MHz) gemessen: 4 Bytes je Statusabfrage sind in beiden
+ *  Richtungen fehlerfrei, 8 Bytes scheitern beim Empfangen. Vier Bytes je
+ *  Abfrage ergeben rund 158 statt 99 KB/s.
+ */
 PUBLIC int ReadLink(LINK LinkId, char *Buffer, unsigned int Count, int Timeout)
 {
     unsigned int n;
@@ -70,19 +77,40 @@ PUBLIC int ReadLink(LINK LinkId, char *Buffer, unsigned int Count, int Timeout)
     if (Count < 1) return -2;
     lim = ToTicks(Timeout);
     t0 = Ticks();
-    for (n = 0; n < Count; n++)
+    n = 0;
+    while (Count - n >= 4)                     /* Vier Bytes je Statusabfrage */
     {
         spin = 0;
         while (!(inp(isr) & 1))
         {
-            if (++spin == 0)                   /* nur gelegentlich auf die Uhr schauen */
+            if (++spin == 0)
+            {
+                if (DoomAbort) return ER_LINK_SOFT;
+                if (Ticks() - t0 > lim) return (int) n;
+            }
+        }
+        Buffer[0] = (char) inp(idr);
+        Buffer[1] = (char) inp(idr);
+        Buffer[2] = (char) inp(idr);
+        Buffer[3] = (char) inp(idr);
+        Buffer += 4;
+        n += 4;
+        t0 = Ticks();
+    }
+    while (n < Count)                          /* Rest einzeln */
+    {
+        spin = 0;
+        while (!(inp(isr) & 1))
+        {
+            if (++spin == 0)
             {
                 if (DoomAbort) return ER_LINK_SOFT;
                 if (Ticks() - t0 > lim) return (int) n;
             }
         }
         *Buffer++ = (char) inp(idr);
-        t0 = Ticks();                          /* Zeit gilt je Byte, nicht je Block */
+        n++;
+        t0 = Ticks();
     }
     return (int) n;
 }
@@ -97,7 +125,27 @@ PUBLIC int WriteLink(LINK LinkId, char *Buffer, unsigned int Count, int Timeout)
     if (Count < 1) return -2;
     lim = ToTicks(Timeout);
     t0 = Ticks();
-    for (n = 0; n < Count; n++)
+    n = 0;
+    while (Count - n >= 4)                     /* Vier Bytes je Statusabfrage */
+    {
+        spin = 0;
+        while (!(inp(osr) & 1))
+        {
+            if (++spin == 0)
+            {
+                if (DoomAbort) return ER_LINK_SOFT;
+                if (Ticks() - t0 > lim) return (int) n;
+            }
+        }
+        outp(odr, (unsigned char) Buffer[0]);
+        outp(odr, (unsigned char) Buffer[1]);
+        outp(odr, (unsigned char) Buffer[2]);
+        outp(odr, (unsigned char) Buffer[3]);
+        Buffer += 4;
+        n += 4;
+        t0 = Ticks();
+    }
+    while (n < Count)                          /* Rest einzeln */
     {
         spin = 0;
         while (!(inp(osr) & 1))
@@ -109,6 +157,7 @@ PUBLIC int WriteLink(LINK LinkId, char *Buffer, unsigned int Count, int Timeout)
             }
         }
         outp(odr, (unsigned char) *Buffer++);
+        n++;
         t0 = Ticks();
     }
     return (int) n;
