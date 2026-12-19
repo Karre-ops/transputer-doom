@@ -10,6 +10,13 @@ Changed:
 
 New:
   - WLINK.C   replaces B004LINK.C (timeout in real time, emergency exit)
+
+Change in this fork (Karre-ops, 19.12.2026):
+  - WLINK.C: ReadLink and WriteLink transfer four bytes per status poll
+    instead of one. Measured on an INMOS B004 (T414, C003 in C002 mode) in a
+    Commodore PC10-III at 9.54 MHz with LINKTEST: 4 bytes per poll are correct
+    in both directions, 8 bytes fail when receiving. 158 instead of 99 KB/s.
+    Only DOOMHOST.EXE needs rebuilding (MKHOST.BAT); DOOM.BTL is unchanged.
   - DOOMVGA.C command 200: VGA mode 13h, palette, frame blocks, keyboard (INT 9)
 
 Version 2:
